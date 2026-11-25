@@ -395,7 +395,7 @@ record_gate_metrics() {
 
 # Bootstrap ACTION_PLAN.md into beads: the script first, the agent only if the plan
 # cannot be parsed with certainty (nothing was created in that case).
-run_bootstrap() {
+_run_bootstrap() {
     if gates_enabled && [ -f "$GATES_DIR/bootstrap_plan.py" ]; then
         local t0 rc
         t0=$(date +%s)
@@ -411,6 +411,19 @@ run_bootstrap() {
         echo "↩️  bootstrap script could not handle the plan (exit $rc) — falling back to the BOOTSTRAP agent"
     fi
     invoke_agent "$BOOTSTRAP_FILE"
+}
+
+# Bootstrap, then undo what `bd init --stealth` does to a tracked .gitignore (it moves its rules to .git/info/exclude and deletes
+# them from the file, leaving the checkout dirty). gates/restore-gitignore.sh restores it only when that is provably all that changed.
+run_bootstrap() {
+    local clean=0 rc
+    [ -f .gitignore ] && git diff --quiet -- .gitignore 2>/dev/null && clean=1
+    _run_bootstrap
+    rc=$?
+    if gates_enabled && [ -f "$GATES_DIR/restore-gitignore.sh" ]; then
+        GITIGNORE_WAS_CLEAN=$clean bash "$GATES_DIR/restore-gitignore.sh" </dev/null
+    fi
+    return $rc
 }
 
 # Final report: deterministic when the [audit] task already judged the plan, else the VERIFY agent.

@@ -58,6 +58,32 @@ if [ -n "$report" ] && [ -s "$report" ]; then
     [ -n "$line" ] && read -r met total <<<"$line"
     line=$(sed -nE 's/^Criteria:[[:space:]]*([0-9]+)[^0-9]+([0-9]+)[^0-9]+([0-9]+).*/\1 \2 \3/p' "$report" | tail -n 1)
     [ -n "$line" ] && read -r c_met c_unmet c_unproven <<<"$line"
+    if [ -z "$c_met" ]; then
+        # No summary line: count the audit table rows ("AC<n> | STATUS | evidence", grouped under "Deliverable N:"). Fails closed: only
+        # a bare MET (any case, any emphasis) is met; NOT MET is unmet; anything else (UNPROVEN, PENDING, BLOCKED, "MET (partial)", an
+        # unknown word) is unproven.
+        rows=$(awk '
+            function cls(s) { s = toupper(s); gsub(/[*`_]/, "", s); gsub(/^[ \t]+|[ \t]+$/, "", s); if (s ~ /NOT MET/) return "u"; if (s == "MET") return "m"; return "p" }
+            /^[ \t]*Deliverable[ \t]+[0-9]+/ { d++; bad[d] = 0; rowsin[d] = 0; next }
+            {
+                n = split($0, f, "|")
+                for (i = 1; i < n; i++) if (f[i] ~ /^[ \t]*AC[0-9]+[ \t]*$/) {
+                    c = cls(f[i + 1]); tot[c]++; found++
+                    if (d > 0) { rowsin[d]++; if (c != "m") bad[d] = 1 }
+                    break
+                }
+            }
+            END {
+                if (!found) exit
+                full = 0
+                for (i = 1; i <= d; i++) if (rowsin[i] > 0 && !bad[i]) full++
+                printf "%d %d %d %s %s\n", tot["m"], tot["u"], tot["p"], (d > 0 ? d : ""), (d > 0 ? full : "")
+            }' "$report")
+        if [ -n "$rows" ]; then
+            read -r c_met c_unmet c_unproven d_total d_met <<<"$rows"
+            [ -z "$total" ] && [ -n "$d_total" ] && { total=$d_total; met=$d_met; }
+        fi
+    fi
 fi
 
 plan=$(ls -t ACTION_PLAN_[0-9]*.md 2>/dev/null | head -n 1)

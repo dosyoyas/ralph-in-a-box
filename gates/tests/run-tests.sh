@@ -596,6 +596,18 @@ RALPH_AGENT=cursor bash "$WR" 0
 check "without a start time started_at and duration_s are null" eq "$(rj '"\(.started_at) \(.duration_s)"')" "null null"
 RALPH_AGENT=cursor RESULT_STARTED=not-a-number bash "$WR" 0
 check "a start time that is not a number is ignored (null)" eq "$(rj '"\(.started_at) \(.duration_s)"')" "null null"
+echo "result.json: counts from the audit table (AC<n> | STATUS |), failing closed"
+printf '%s\n' '  Deliverable 1:' '  AC1 | MET | STATIC a; TEST t' '  AC2 | MET | fine' '  Deliverable 2:' '  AC1 | MET | ok' '  AC2 | NOT MET | missing' '  AC3 | UNPROVEN | no test' >"$TMP/audit-a.txt"
+RALPH_AGENT=cursor RALPH_VERIFY_STATE=FAIL RALPH_VERIFY_REPORT_FILE="$TMP/audit-a.txt" bash "$WR" 5
+check "criteria are counted from the audit rows (3 met, 1 unmet, 1 unproven)" eq "$(rj '"\(.criteria_met) \(.criteria_unmet) \(.criteria_unproven)"')" "3 1 1"
+check "deliverables: 2 headers, 1 of them fully met" eq "$(rj '"\(.deliverables_met)/\(.deliverables_total)"')" "1/2"
+printf '%s\n' '| AC1 | **Met** | bold |' 'AC2|met (partial)|half' '  AC3 | pending | later' '  AC4 | Blocked | waiting' '| AC5 | MET | a | extra | cols |' '  AC6 | something odd | ?' >"$TMP/audit-b.txt"
+RALPH_AGENT=cursor RALPH_VERIFY_STATE=FAIL RALPH_VERIFY_REPORT_FILE="$TMP/audit-b.txt" bash "$WR" 5
+check "only a bare MET counts as met: **Met** and MET (extra columns) are met; partial, pending, blocked and unknown are all unproven" eq "$(rj '"\(.criteria_met) \(.criteria_unmet) \(.criteria_unproven)"')" "2 0 4"
+check "without Deliverable headers the deliverable counts stay null" eq "$(rj '"\(.deliverables_met) \(.deliverables_total)"')" "null null"
+printf '%s\n' 'Coverage: 1/1 deliverables fully met' 'Criteria: 7 ✓ / 0 ✗ / 0 ?' '  AC1 | NOT MET | a row that the summary line overrides' >"$TMP/audit-c.txt"
+RALPH_AGENT=cursor RALPH_VERIFY_STATE=PASS RALPH_VERIFY_REPORT_FILE="$TMP/audit-c.txt" bash "$WR" 0
+check "an explicit 'Criteria:' summary line still wins over the rows" eq "$(rj '"\(.criteria_met) \(.criteria_unmet) \(.criteria_unproven)"')" "7 0 0"
 RALPH_AGENT=claude RALPH_VERIFY_STATE=NONE RESULT_ITERATIONS=3 RESULT_COST=1.25 bash "$WR" 0
 check "claude reports its cost" eq "$(rj '.cost_usd')" "1.25"
 check "a run without report: counts null, verify NONE, report file says so" eq "$(rj '"\(.verify_result) \(.deliverables_total) \(.criteria_met)"')" "NONE null null"
@@ -641,6 +653,48 @@ echo stale >ralph-evidence/verify-report.md
 out=$(run_loop 2>&1)
 check "a new run clears the previous verify-report.md at start" bash -c '! grep -q stale "$1"' _ ralph-evidence/verify-report.md
 check "the loop wires the usage-limit reason before its exit 6" bash -c 'awk "/RESULT_REASON=usage_limit/{f=1} f&&/exit 6/{print \"ok\"; exit}" "$1" | grep -q ok' _ "$GATES/../ralph-loop.sh"
+
+echo "restore-gitignore.sh: bd init --stealth moves its ignore rules to .git/info/exclude and deletes them from a tracked .gitignore"
+RG="$GATES/restore-gitignore.sh"
+BDBLOCK='# Beads / Dolt files (added by bd init)\n.dolt/\n*.db\n.beads-credential-key\n'
+gi_repo() { # name -> a repo whose committed .gitignore holds the block bd init adds, plus unrelated rules
+    local d="$TMP/$1"; rm -rf "$d"; mkdir -p "$d"; cd "$d" || exit 1
+    git init -q . && printf 'build/\n*.log\n\n'"$BDBLOCK"'\n# other\ndist/\n' >.gitignore && git add -A && git commit -q -m gi
+    export RALPH_EVIDENCE_DIR="$d/ralph-evidence"
+}
+gi_repo gi1
+bd init --stealth -p t </dev/null >/dev/null 2>&1
+check "setup: bd init --stealth really dirties the tracked .gitignore" bash -c '! git diff --quiet -- .gitignore'
+GITIGNORE_WAS_CLEAN=1 bash "$RG" >"$TMP/rg.out" 2>&1
+check "the block bd removed is restored when the file was clean before and its rules are in info/exclude" git diff --quiet -- .gitignore
+check "the script says what it did" grep -qi "restored" "$TMP/rg.out"
+check "the credential key is still ignored (by .gitignore, and by info/exclude)" bash -c 'git check-ignore -q .beads-credential-key && git check-ignore -q foo.db'
+for c in "create [impl]x --type task --json" "ready --json" "list --all --json" "doctor"; do bd $c </dev/null >/dev/null 2>&1; done
+check "later bd commands (create, ready, list, doctor) do NOT rewrite .gitignore again" git diff --quiet -- .gitignore
+
+gi_repo gi2; bd init --stealth -p t </dev/null >/dev/null 2>&1
+GITIGNORE_WAS_CLEAN=0 bash "$RG" >"$TMP/rg.out" 2>&1
+check "a .gitignore that was already dirty before the bootstrap is left alone" bash -c '! git diff --quiet -- .gitignore'
+check "...and the script says why" grep -qi "not clean\|was dirty\|already" "$TMP/rg.out"
+gi_repo gi3; printf 'build/\n*.log\n\n# Beads / Dolt files (added by bd init)\n.dolt/\n*.db\n.beads-credential-key\n\n# other\n' >.gitignore
+printf 'some-secret-pattern\n' >>.gitignore; git add -A; git commit -q -m more; sed -i.bak '/some-secret-pattern/d' .gitignore; rm -f .gitignore.bak
+GITIGNORE_WAS_CLEAN=1 bash "$RG" >"$TMP/rg.out" 2>&1
+check "a deleted rule that is NOT in .git/info/exclude is never restored over (it could be a real deletion)" bash -c '! git diff --quiet -- .gitignore'
+gi_repo gi4; printf 'extra-rule/\n' >>.gitignore
+GITIGNORE_WAS_CLEAN=1 bash "$RG" >"$TMP/rg.out" 2>&1
+check "added lines are never reverted (only pure deletions are)" bash -c 'git diff -- .gitignore | grep -q "^+extra-rule"'
+gi_repo gi5; GITIGNORE_WAS_CLEAN=1 bash "$RG" >/dev/null 2>&1
+check "a clean .gitignore is a no-op (exit 0)" eq "$?" 0
+mkdir -p "$TMP/nogit" && cd "$TMP/nogit" && GITIGNORE_WAS_CLEAN=1 bash "$RG" >/dev/null 2>&1
+check "outside a git repository it does nothing and does not fail" eq "$?" 0
+
+echo "the real loop restores .gitignore after its bootstrap"
+gi_repo gi6
+printf '%s' "$PLAN" >ACTION_PLAN.md
+out=$(run_loop MAX_ITERATIONS=3 MAX_NO_PROGRESS=1 AGENT_TIMEOUT=5 2>&1)
+check "the loop bootstrapped the plan (bd init ran)" bash -c '[ -d .beads ] && ls ACTION_PLAN_*.md >/dev/null 2>&1' 
+check "and left .gitignore as it found it" git diff --quiet -- .gitignore
+check "...saying so on the console" grep -qi "restored .gitignore" <<<"$out"
 
 [ -f "$GATES/tests/priority-tests.sh" ] && . "$GATES/tests/priority-tests.sh"
 
