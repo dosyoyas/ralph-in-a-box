@@ -105,7 +105,7 @@ tmp=$(mktemp "$EVID/.result-XXXXXX" 2>/dev/null) || exit 0
 if jq -n \
     --argjson code "$code" --arg reason "$reason" --arg verify "$verify" \
     --arg met "$met" --arg total "$total" --arg cmet "$c_met" --arg cunmet "$c_unmet" --arg cunproven "$c_unproven" \
-    --arg iterations "${RESULT_ITERATIONS:-}" --arg cost "$cost" --arg agent "${RALPH_AGENT:-}" \
+    --arg envreason "${RESULT_ENV_REASON:-}" --arg iterations "${RESULT_ITERATIONS:-}" --arg cost "$cost" --arg agent "${RALPH_AGENT:-}" \
     --arg sha "$sha" --arg plan "$plan" --arg finished "$(date -u +%Y-%m-%dT%H:%M:%SZ)" --arg started "$started" --arg duration "$duration" '
     def num: if . == "" then null else (tonumber? // null) end;
     def str: if . == "" then null else . end;
@@ -126,6 +126,7 @@ if jq -n \
         plan_file: ($plan | str),
         started_at: ($started | str),
         duration_s: ($duration | num),
+        env_reason: ($envreason | str),
         finished_at: $finished
     }' >"$tmp" 2>/dev/null; then
     mv -f "$tmp" "$EVID/result.json"

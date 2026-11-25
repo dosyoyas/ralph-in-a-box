@@ -67,12 +67,15 @@ cleanup() {
 VERIFY_REPORT_FILE=$(mktemp /tmp/ralph-verifyreport-XXXXXX)
 VERIFY_STATE=NONE
 RESULT_REASON=""
+RESULT_ENV_REASON=""
+ENV_RETRIED=""
+ENV_RETRY_NOTE=""
 # On every exit, write result.json + verify-report.md into the evidence directory, then clean up. Never changes the
 # exit code of the loop.
 on_exit() {
     local rc=$?
     if [ "${RALPH_GATES:-1}" = "1" ] && [ -f "$GATES_DIR/write-result.sh" ]; then
-        RESULT_REASON="$RESULT_REASON" RALPH_VERIFY_STATE="$VERIFY_STATE" RALPH_VERIFY_REPORT_FILE="$VERIFY_REPORT_FILE" \
+        RESULT_REASON="$RESULT_REASON" RESULT_ENV_REASON="$RESULT_ENV_REASON" RALPH_VERIFY_STATE="$VERIFY_STATE" RALPH_VERIFY_REPORT_FILE="$VERIFY_REPORT_FILE" \
             RESULT_ITERATIONS="$ITERATION" RESULT_COST="$TOTAL_COST" RESULT_STARTED="${START_TIME:-}" RALPH_AGENT="$RALPH_AGENT" \
             bash "$GATES_DIR/write-result.sh" "$rc" >/dev/null 2>&1 </dev/null || true
     fi
@@ -581,6 +584,7 @@ gate_iteration() {
         echo "---"
         echo "# LOOP CONTEXT (authoritative — computed by the loop before this run; overrides the workflow above where they differ)"
         cat "$GATE_CONTEXT_FILE"
+        if [ -n "$ENV_RETRY_NOTE" ]; then echo ""; echo "$ENV_RETRY_NOTE"; ENV_RETRY_NOTE=""; fi
     } >"$PROMPT_FILE"
     return 1
 }
@@ -700,9 +704,19 @@ invoke_agent() {
     # halt the whole loop. The failure is identical every iteration (expired
     # token, OOM, missing tool), so retrying only burns cost — the user must
     # fix the host.
+    if [ -s "$ENV_ERROR_FILE" ] && [ -z "$ENV_RETRIED" ] && [ "$prompt_file" = "${PROMPT_FILE:-}" ]; then
+        # A model sometimes reports an environment error it only inferred (a stale note, a guess). Retry ONE iteration
+        # per run, telling it to re-run the failing command and quote the output; a repeat halts below.
+        ENV_RETRIED=1
+        ENV_RETRY_NOTE="Your previous run reported RALPH_ENV_ERROR: $(cat "$ENV_ERROR_FILE" 2>/dev/null). Ignore earlier environment notes: re-run the failing command now and paste its literal output. Only if it fails again print RALPH_ENV_ERROR, quoting that output."
+        echo "⚠️  Agent reported RALPH_ENV_ERROR; retrying one iteration (once per run)."
+        : >"$ENV_ERROR_FILE"
+        return "$rc"
+    fi
     if [ -s "$ENV_ERROR_FILE" ]; then
         local env_reason last_err
         env_reason=$(cat "$ENV_ERROR_FILE" 2>/dev/null)
+        RESULT_ENV_REASON=$env_reason
         last_err=$(cat "$LAST_TOOL_ERROR_FILE" 2>/dev/null)
         echo ""
         echo "════════════════════════════════════════"

@@ -367,7 +367,7 @@ MAX_RETRIES: 2 (default)
 6. **EXIT AFTER TASK** — Let bash loop handle next iteration
 7. **NO PLACEHOLDERS** — Full implementations only
 8. **NEVER DELETE** `AGENTS.md`, `specs/`, or `ACTION_PLAN.md` — these are managed by the loop
-9. **FAIL FAST ON ENVIRONMENT ERRORS** — If you encounter any of these errors, do NOT create a BLOCKED task. Instead, leave the current task open (unclaimed) and, **as your final output on its own line**, print the token followed by a one-line reason in this exact form: `RALPH_ENV_ERROR: <concise reason — include the failing command and the key error text>`. Then stop. You run headless and CANNOT set your own process exit code — the loop watches for this token in your output and halts the whole run when it sees it. The reason is shown to the user, so make it specific.
+9. **FAIL FAST ON ENVIRONMENT ERRORS** — If you encounter any of these errors, do NOT create a BLOCKED task. Instead, leave the current task open (unclaimed) and, **as your final output on its own line**, print the token followed by a one-line reason in this exact form: `RALPH_ENV_ERROR: <concise reason — include the failing command and the key error text>`. The reason MUST quote the literal output of the failing command, which you have just run in this iteration; a reason without quoted output is treated as unverified and the loop makes you re-run the command once. Then stop. You run headless and CANNOT set your own process exit code — the loop watches for this token in your output and halts the whole run when it sees it. The reason is shown to the user, so make it specific.
    - AWS SSO/token expired (`TokenRetrievalError`, `InvalidGrantException`, `ExpiredTokenException`)
    - Docker OOM kill (exit code 137)
    - Docker daemon unreachable
