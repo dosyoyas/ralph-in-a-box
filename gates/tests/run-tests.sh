@@ -608,6 +608,13 @@ check "without Deliverable headers the deliverable counts stay null" eq "$(rj '"
 printf '%s\n' 'Coverage: 1/1 deliverables fully met' 'Criteria: 7 ✓ / 0 ✗ / 0 ?' '  AC1 | NOT MET | a row that the summary line overrides' >"$TMP/audit-c.txt"
 RALPH_AGENT=cursor RALPH_VERIFY_STATE=PASS RALPH_VERIFY_REPORT_FILE="$TMP/audit-c.txt" bash "$WR" 0
 check "an explicit 'Criteria:' summary line still wins over the rows" eq "$(rj '"\(.criteria_met) \(.criteria_unmet) \(.criteria_unproven)"')" "7 0 0"
+printf '%s\n' '  AUDIT PASSED (HEAD abc)' '  D1 AC1 | MET | TEST a; STATIC b' '  D1 AC2 | MET | fine' '  D2 AC1 | MET | ok' '  D2 AC2 | NOT MET | the handler is missing' '  D2 AC3 | UNPROVEN | no test' 'Deliverables closed: 1/2 | open plan tasks: 0' >"$TMP/audit-d.txt"
+RALPH_AGENT=cursor RALPH_VERIFY_STATE=FAIL RALPH_VERIFY_REPORT_FILE="$TMP/audit-d.txt" bash "$WR" 5
+check "the 'D<n> AC<m> |' rows are counted too (3 met, 1 unmet, 1 unproven)" eq "$(rj '"\(.criteria_met) \(.criteria_unmet) \(.criteria_unproven)"')" "3 1 1"
+check "...and the deliverable counts follow the D<n> numbers (1 of 2 fully met)" eq "$(rj '"\(.deliverables_met)/\(.deliverables_total)"')" "1/2"
+printf '%s\n' '  D1 AC1 | MET | a' '  D1 AC2 | MET | b' '  D2 AC1 | MET | c' '  D2 AC2 | MET | d' 'Deliverables closed: 2/2' >"$TMP/audit-e.txt"
+RALPH_AGENT=cursor RALPH_VERIFY_STATE=PASS RALPH_VERIFY_REPORT_FILE="$TMP/audit-e.txt" bash "$WR" 0
+check "a real-shaped all-MET report: no nulls in the criteria counts" eq "$(rj '"\(.criteria_met) \(.criteria_unmet) \(.criteria_unproven) \(.deliverables_met)/\(.deliverables_total)"')" "4 0 0 2/2"
 RALPH_AGENT=claude RALPH_VERIFY_STATE=NONE RESULT_ITERATIONS=3 RESULT_COST=1.25 bash "$WR" 0
 check "claude reports its cost" eq "$(rj '.cost_usd')" "1.25"
 check "a run without report: counts null, verify NONE, report file says so" eq "$(rj '"\(.verify_result) \(.deliverables_total) \(.criteria_met)"')" "NONE null null"

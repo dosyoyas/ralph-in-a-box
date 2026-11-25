@@ -64,19 +64,20 @@ if [ -n "$report" ] && [ -s "$report" ]; then
         # unknown word) is unproven.
         rows=$(awk '
             function cls(s) { s = toupper(s); gsub(/[*`_]/, "", s); gsub(/^[ \t]+|[ \t]+$/, "", s); if (s ~ /NOT MET/) return "u"; if (s == "MET") return "m"; return "p" }
-            /^[ \t]*Deliverable[ \t]+[0-9]+/ { d++; bad[d] = 0; rowsin[d] = 0; next }
+            /^[ \t]*Deliverable[ \t]+[0-9]+/ { cur = $2 + 0; ids[cur] = 1; next }
             {
                 n = split($0, f, "|")
-                for (i = 1; i < n; i++) if (f[i] ~ /^[ \t]*AC[0-9]+[ \t]*$/) {
+                for (i = 1; i < n; i++) if (f[i] ~ /^[ \t]*(D[0-9]+[ \t]+)?AC[0-9]+[ \t]*$/) {
+                    if (match(f[i], /D[0-9]+/)) { cur = substr(f[i], RSTART + 1, RLENGTH - 1) + 0; ids[cur] = 1 }
                     c = cls(f[i + 1]); tot[c]++; found++
-                    if (d > 0) { rowsin[d]++; if (c != "m") bad[d] = 1 }
+                    if (cur > 0) { rowsin[cur]++; if (c != "m") bad[cur] = 1 }
                     break
                 }
             }
             END {
                 if (!found) exit
-                full = 0
-                for (i = 1; i <= d; i++) if (rowsin[i] > 0 && !bad[i]) full++
+                d = 0; full = 0
+                for (k in ids) { d++; if (rowsin[k] > 0 && !bad[k]) full++ }
                 printf "%d %d %d %s %s\n", tot["m"], tot["u"], tot["p"], (d > 0 ? d : ""), (d > 0 ? full : "")
             }' "$report")
         if [ -n "$rows" ]; then
