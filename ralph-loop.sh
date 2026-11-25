@@ -73,7 +73,7 @@ on_exit() {
     local rc=$?
     if [ "${RALPH_GATES:-1}" = "1" ] && [ -f "$GATES_DIR/write-result.sh" ]; then
         RESULT_REASON="$RESULT_REASON" RALPH_VERIFY_STATE="$VERIFY_STATE" RALPH_VERIFY_REPORT_FILE="$VERIFY_REPORT_FILE" \
-            RESULT_ITERATIONS="$ITERATION" RESULT_COST="$TOTAL_COST" RALPH_AGENT="$RALPH_AGENT" \
+            RESULT_ITERATIONS="$ITERATION" RESULT_COST="$TOTAL_COST" RESULT_STARTED="${START_TIME:-}" RALPH_AGENT="$RALPH_AGENT" \
             bash "$GATES_DIR/write-result.sh" "$rc" >/dev/null 2>&1 </dev/null || true
     fi
     rm -f "$VERIFY_REPORT_FILE" 2>/dev/null

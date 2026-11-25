@@ -588,6 +588,14 @@ check "exit 0: iterations, agent, plan file and sha are recorded" eq "$(rj '"\(.
 check "a non-claude agent reports no cost (null)" eq "$(rj '.cost_usd')" "null"
 check "the schema version is 1 and finished_at is UTC ISO 8601" eq "$(rj '"\(.schema_version) \(.finished_at | test("^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9:]{8}Z$"))"')" "1 true"
 check "verify-report.md holds the printed report" grep -q 'VERIFY_RESULT: PASS' "$EV/verify-report.md"
+now=$(date +%s)
+RALPH_AGENT=cursor RESULT_STARTED=$((now - 125)) bash "$WR" 0
+check "started_at is the start of the run (UTC ISO 8601)" bash -c 'jq -e ".started_at | test(\"^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9:]{8}Z\$\")" "$1/result.json" >/dev/null' _ "$EV"
+check "duration_s is the time since the start (125 s here)" bash -c 'jq -e ".duration_s >= 125 and .duration_s <= 135" "$1/result.json" >/dev/null' _ "$EV"
+RALPH_AGENT=cursor bash "$WR" 0
+check "without a start time started_at and duration_s are null" eq "$(rj '"\(.started_at) \(.duration_s)"')" "null null"
+RALPH_AGENT=cursor RESULT_STARTED=not-a-number bash "$WR" 0
+check "a start time that is not a number is ignored (null)" eq "$(rj '"\(.started_at) \(.duration_s)"')" "null null"
 RALPH_AGENT=claude RALPH_VERIFY_STATE=NONE RESULT_ITERATIONS=3 RESULT_COST=1.25 bash "$WR" 0
 check "claude reports its cost" eq "$(rj '.cost_usd')" "1.25"
 check "a run without report: counts null, verify NONE, report file says so" eq "$(rj '"\(.verify_result) \(.deliverables_total) \(.criteria_met)"')" "NONE null null"
@@ -625,6 +633,7 @@ out=$(run_loop 2>&1); rc=$?
 check "loop with no tasks and no plan still exits 1" eq "$rc" 1
 check "loop console output does not mention the result file" bash -c '! grep -q "result.json" <<<"$1"' _ "$out"
 check "loop exit 1 leaves result.json with reason no_plan" eq "$(jq -r '"\(.exit_code) \(.reason)"' ralph-evidence/result.json)" "1 no_plan"
+check "the real loop records when it started" eq "$(jq -r '(.started_at != null) and (.duration_s != null)' ralph-evidence/result.json)" true
 out=$(run_loop RALPH_REQUIRE_BRANCH=release-only 2>&1); rc=$?
 check "loop on the wrong branch still exits 8" eq "$rc" 8
 check "loop exit 8 leaves result.json with reason wrong_branch" eq "$(jq -r '"\(.exit_code) \(.reason)"' ralph-evidence/result.json)" "8 wrong_branch"

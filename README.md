@@ -277,7 +277,8 @@ the gates never commit them.
 | `deliverables_met` / `deliverables_total` | from the report, `null` if it has none |
 | `criteria_met` / `criteria_unmet` / `criteria_unproven` | from the report, `null` if it has none |
 | `iterations`, `cost_usd`, `agent` | `cost_usd` is `null` unless the agent reports cost (Claude) |
-| `head_sha`, `plan_file`, `finished_at` | commit at the end, newest archived plan, UTC ISO 8601 |
+| `head_sha`, `plan_file` | commit at the end, newest archived plan |
+| `started_at`, `finished_at`, `duration_s` | UTC ISO 8601 start and end of the run, and its length in seconds (`null` when the start is unknown) |
 
 ### Checking a plan before running it
 

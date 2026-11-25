@@ -11,6 +11,7 @@
 #   RALPH_VERIFY_STATE         PASS | FAIL | NONE  (NONE: the final verification did not run)
 #   RALPH_VERIFY_REPORT_FILE   file holding the printed acceptance report
 #   RESULT_ITERATIONS, RESULT_COST, RALPH_AGENT
+#   RESULT_STARTED             epoch seconds when the run started (-> started_at and duration_s)
 #
 # It never fails: a problem here must not change the loop's exit code.
 GATES_DIR=$(cd "$(dirname "$0")" && pwd)
@@ -63,6 +64,14 @@ plan=$(ls -t ACTION_PLAN_[0-9]*.md 2>/dev/null | head -n 1)
 cost=""
 [ "${RALPH_AGENT:-}" = "claude" ] && cost=${RESULT_COST:-}
 sha=$(git rev-parse --verify -q HEAD 2>/dev/null)
+started="" duration=""
+case "${RESULT_STARTED:-}" in
+'' | *[!0-9]*) ;;
+*)
+    started=$(date -u -r "$RESULT_STARTED" +%Y-%m-%dT%H:%M:%SZ 2>/dev/null || date -u -d "@$RESULT_STARTED" +%Y-%m-%dT%H:%M:%SZ 2>/dev/null)
+    duration=$(($(date +%s) - RESULT_STARTED))
+    ;;
+esac
 
 mkdir -p "$EVID" 2>/dev/null || exit 0
 tmp=$(mktemp "$EVID/.result-XXXXXX" 2>/dev/null) || exit 0
@@ -70,7 +79,7 @@ if jq -n \
     --argjson code "$code" --arg reason "$reason" --arg verify "$verify" \
     --arg met "$met" --arg total "$total" --arg cmet "$c_met" --arg cunmet "$c_unmet" --arg cunproven "$c_unproven" \
     --arg iterations "${RESULT_ITERATIONS:-}" --arg cost "$cost" --arg agent "${RALPH_AGENT:-}" \
-    --arg sha "$sha" --arg plan "$plan" --arg finished "$(date -u +%Y-%m-%dT%H:%M:%SZ)" '
+    --arg sha "$sha" --arg plan "$plan" --arg finished "$(date -u +%Y-%m-%dT%H:%M:%SZ)" --arg started "$started" --arg duration "$duration" '
     def num: if . == "" then null else (tonumber? // null) end;
     def str: if . == "" then null else . end;
     {
@@ -88,6 +97,8 @@ if jq -n \
         agent: ($agent | str),
         head_sha: ($sha | str),
         plan_file: ($plan | str),
+        started_at: ($started | str),
+        duration_s: ($duration | num),
         finished_at: $finished
     }' >"$tmp" 2>/dev/null; then
     mv -f "$tmp" "$EVID/result.json"
