@@ -162,6 +162,8 @@ Exit immediately. Let the bash loop handle the next iteration.
 
 ### [test] — Test and Commit
 
+**Tests must assert concrete values.** If an acceptance criterion names a concrete value (a field's value, a status code, a message, a number), the test that covers it must contain an assertion of equality on that value itself. Asserting only keys, type or presence does not prove it. If you find or write such a test, strengthen it before committing.
+
 1. Read the files listed in the task description
 2. Run the project test suite:
     ```bash
