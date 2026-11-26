@@ -601,6 +601,13 @@ printf '%s\n' '  Deliverable 1:' '  AC1 | MET | STATIC a; TEST t' '  AC2 | MET |
 RALPH_AGENT=cursor RALPH_VERIFY_STATE=FAIL RALPH_VERIFY_REPORT_FILE="$TMP/audit-a.txt" bash "$WR" 5
 check "criteria are counted from the audit rows (3 met, 1 unmet, 1 unproven)" eq "$(rj '"\(.criteria_met) \(.criteria_unmet) \(.criteria_unproven)"')" "3 1 1"
 check "deliverables: 2 headers, 1 of them fully met" eq "$(rj '"\(.deliverables_met)/\(.deliverables_total)"')" "1/2"
+check "unmet lists the criteria that are not MET, with deliverable, status and note" eq "$(rj '[.unmet[] | "\(.deliverable).\(.ac) \(.status) \(.note)"] | join("; ")')" "2.2 unmet missing; 2.3 unproven no test"
+RALPH_AGENT=cursor RALPH_VERIFY_STATE=PASS RALPH_VERIFY_REPORT_FILE="$TMP/audit-a.txt" bash "$WR" 5
+printf '%s\n' 'D1 AC1 | MET | ok' 'D1 AC2 | NOT MET | gone' 'D3 AC1 | PENDING | later' >"$TMP/audit-d.txt"
+RALPH_AGENT=cursor RALPH_VERIFY_STATE=FAIL RALPH_VERIFY_REPORT_FILE="$TMP/audit-d.txt" bash "$WR" 5
+check "unmet reads the 'D<n> AC<m> |' rows too" eq "$(rj '[.unmet[] | "\(.deliverable).\(.ac) \(.status)"] | join("; ")')" "1.2 unmet; 3.1 unproven"
+RALPH_AGENT=cursor RALPH_VERIFY_STATE=PASS RALPH_VERIFY_REPORT_FILE="$TMP/audit-b.txt" bash "$WR" 0
+check "unmet is [] when there is no report or everything is MET" eq "$(RALPH_AGENT=cursor bash "$WR" 0; rj '.unmet | length')" 0
 printf '%s\n' '| AC1 | **Met** | bold |' 'AC2|met (partial)|half' '  AC3 | pending | later' '  AC4 | Blocked | waiting' '| AC5 | MET | a | extra | cols |' '  AC6 | something odd | ?' >"$TMP/audit-b.txt"
 RALPH_AGENT=cursor RALPH_VERIFY_STATE=FAIL RALPH_VERIFY_REPORT_FILE="$TMP/audit-b.txt" bash "$WR" 5
 check "only a bare MET counts as met: **Met** and MET (extra columns) are met; partial, pending, blocked and unknown are all unproven" eq "$(rj '"\(.criteria_met) \(.criteria_unmet) \(.criteria_unproven)"')" "2 0 4"

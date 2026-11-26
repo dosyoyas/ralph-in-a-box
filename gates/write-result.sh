@@ -87,6 +87,26 @@ if [ -n "$report" ] && [ -s "$report" ]; then
     fi
 fi
 
+# The criteria that are not met, for whoever plans the next round: [{deliverable, ac, status, note}]. Same fail-closed rule:
+# anything but a bare MET is listed ("unmet" for NOT MET, "unproven" otherwise). deliverable is null when the rows name none.
+unmet_json="[]"
+if [ -n "$report" ] && [ -s "$report" ]; then
+    unmet_json=$(awk -F'|' '
+        function cls(s) { s = toupper(s); gsub(/[*`_]/, "", s); gsub(/^[ \t]+|[ \t]+$/, "", s); if (s ~ /NOT MET/) return "unmet"; if (s == "MET") return "met"; return "unproven" }
+        function trim(s) { gsub(/^[ \t]+|[ \t]+$/, "", s); return s }
+        /^[ \t]*Deliverable[ \t]+[0-9]+/ { split($0, w, /[ \t:]+/); for (k in w) if (w[k] ~ /^[0-9]+$/) { cur = w[k]; break }; next }
+        {
+            for (i = 1; i < NF; i++) if ($i ~ /^[ \t]*(D[0-9]+[ \t]+)?AC[0-9]+[ \t]*$/) {
+                id = trim($i); dd = cur
+                if (match(id, /^D[0-9]+/)) { dd = substr(id, 2, RLENGTH - 1); sub(/^D[0-9]+[ \t]+/, "", id) }
+                c = cls($(i + 1))
+                if (c != "met") printf "%s\t%s\t%s\t%s\n", dd, substr(id, 3), c, trim($(i + 2))
+                break
+            }
+        }' "$report" | jq -R -s -c 'split("\n") | map(select(. != "") | split("\t")) | map({deliverable: (.[0] | if . == "" then null else tonumber end), ac: (.[1] | tonumber), status: .[2], note: (.[3] // "")})' 2>/dev/null) || unmet_json="[]"
+    [ -n "$unmet_json" ] || unmet_json="[]"
+fi
+
 plan=$(ls -t ACTION_PLAN_[0-9]*.md 2>/dev/null | head -n 1)
 cost=""
 [ "${RALPH_AGENT:-}" = "claude" ] && cost=${RESULT_COST:-}
@@ -105,7 +125,7 @@ tmp=$(mktemp "$EVID/.result-XXXXXX" 2>/dev/null) || exit 0
 if jq -n \
     --argjson code "$code" --arg reason "$reason" --arg verify "$verify" \
     --arg met "$met" --arg total "$total" --arg cmet "$c_met" --arg cunmet "$c_unmet" --arg cunproven "$c_unproven" \
-    --arg envreason "${RESULT_ENV_REASON:-}" --arg iterations "${RESULT_ITERATIONS:-}" --arg cost "$cost" --arg agent "${RALPH_AGENT:-}" \
+    --argjson unmet "$unmet_json" --arg envreason "${RESULT_ENV_REASON:-}" --arg iterations "${RESULT_ITERATIONS:-}" --arg cost "$cost" --arg agent "${RALPH_AGENT:-}" \
     --arg sha "$sha" --arg plan "$plan" --arg finished "$(date -u +%Y-%m-%dT%H:%M:%SZ)" --arg started "$started" --arg duration "$duration" '
     def num: if . == "" then null else (tonumber? // null) end;
     def str: if . == "" then null else . end;
@@ -127,6 +147,7 @@ if jq -n \
         started_at: ($started | str),
         duration_s: ($duration | num),
         env_reason: ($envreason | str),
+        unmet: $unmet,
         finished_at: $finished
     }' >"$tmp" 2>/dev/null; then
     mv -f "$tmp" "$EVID/result.json"
