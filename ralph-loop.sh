@@ -174,9 +174,13 @@ parse_stream() {
             # line, or the whole accompanying text block) so the banner can show
             # *why* it gave up instead of a bare token.
             local reason
-            reason=$(echo "$line" | jq -r '.message.content[]? | select(.type=="text") | .text' 2>/dev/null \
+            # The text is in an assistant message, or in the final "result" event that repeats it.
+            reason=$(echo "$line" | jq -r '(.message.content[]? | select(.type=="text") | .text), ((.result // empty) | strings)' 2>/dev/null \
                 | grep -m1 "RALPH_ENV_ERROR" | sed 's/.*RALPH_ENV_ERROR:* *//' )
-            echo "${reason:-(model gave no reason)}" >"$ENV_ERROR_FILE"
+            # Never let a later event without a reason overwrite one already captured.
+            if [ -n "$reason" ] || [ ! -s "$ENV_ERROR_FILE" ]; then
+                echo "${reason:-(model gave no reason)}" >"$ENV_ERROR_FILE"
+            fi
             ;;
         esac
 
