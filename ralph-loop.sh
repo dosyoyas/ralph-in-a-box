@@ -1136,9 +1136,9 @@ while true; do
         echo "Landing workflow:"
         if git remote | grep -q .; then
             echo "1. Syncing with git..."
-            git pull --rebase
+            git pull --rebase || { VERIFY_OK=false; echo "⚠️  git pull --rebase failed: the commits are NOT pushed"; }
             echo "2. Pushing commits to remote..."
-            git push
+            git push || { VERIFY_OK=false; echo "⚠️  git push failed: the commits are NOT pushed (SSH access? see RALPH_SSH_CONFIG)"; }
         else
             echo "No git remote configured — skipping push"
         fi
