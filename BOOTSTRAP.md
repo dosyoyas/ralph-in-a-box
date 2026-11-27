@@ -68,6 +68,7 @@ bd create "[impl] {task description}" \
   --parent {EPIC_ID} \
   --type task \
   --priority {task_priority} \
+  --labels "plan:{first 8 chars of BASE_SHA}-{unix time}" \
   --description "$(cat <<'EOF'
 What: {Concise description of the end-to-end behavior, not layer-by-layer implementation.}
 

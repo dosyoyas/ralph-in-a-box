@@ -10,7 +10,8 @@ bd list --all --json >"$tmp/all" 2>/dev/null || exit 10
 if [ "${RALPH_AUDIT:-0}" = "0" ]; then
     # No [audit] phase in this loop: the plan was turned into tasks 1:1, so check coverage by counting.
     read -r total closed open_work blocked < <(jq -r '
-        [.[] | select(.title | test("^\\[impl\\]")) | select(.title | test("RETRY|GAP") | not)] as $d
+        ([.[] | select(.title | test("^\\[impl\\]")) | select(.title | test("RETRY|GAP") | not) | select((.labels // []) | any(startswith("plan:")))] | sort_by(.created_at) | last | (.labels // []) | map(select(startswith("plan:"))) | first) as $pl
+        | [.[] | select(.title | test("^\\[impl\\]")) | select(.title | test("RETRY|GAP") | not) | select($pl == null or ((.labels // []) | index($pl)))] as $d
         | [.[] | select(.title | test("^\\[(impl|review|test)\\]")) | select(.status != "closed")] as $o
         | [.[] | select(.title | startswith("BLOCKED:"))] as $b
         | "\($d | length) \([$d[] | select(.status == "closed")] | length) \($o | length) \($b | length)"' "$tmp/all")
@@ -38,7 +39,8 @@ grep -q 'MET' <<<"$reason" || exit 10   # no per-criterion table: not enough to 
 base=$(jq -r '.description // ""' <<<"$audit" | sed -n 's/^BASE_SHA:[[:space:]]*//p' | head -n 1)
 
 read -r total closed open_work open_gap < <(jq -r '
-    [.[] | select(.title | test("^\\[impl\\]")) | select(.title | test("RETRY|GAP") | not)] as $d
+    ([.[] | select(.title | test("^\\[impl\\]")) | select(.title | test("RETRY|GAP") | not) | select((.labels // []) | any(startswith("plan:")))] | sort_by(.created_at) | last | (.labels // []) | map(select(startswith("plan:"))) | first) as $pl
+    | [.[] | select(.title | test("^\\[impl\\]")) | select(.title | test("RETRY|GAP") | not) | select($pl == null or ((.labels // []) | index($pl)))] as $d
     | [.[] | select(.title | test("^\\[(impl|review|test)\\]")) | select(.status != "closed")] as $o
     | [.[] | select(.title | test("^\\[impl\\] GAP")) | select(.status != "closed")] as $g
     | "\($d | length) \([$d[] | select(.status == "closed")] | length) \($o | length) \($g | length)"' "$tmp/all")

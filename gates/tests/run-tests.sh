@@ -483,6 +483,21 @@ for DT in "$GATES/../python/DO_TASK_PYTHON.md" "$GATES/../rust/DO_TASK_RUST.md" 
     check "$name: the reduced prompt is much shorter" test "$(wc -l <<<"$impl_prompt")" -lt $(( $(wc -l <"$DT") * 8 / 10 ))
 done
 
+echo "verify.sh counts only the newest plan's tasks"
+unset RALPH_AUDIT
+close_all() { for _ in 1 2 3 4; do for id in $(bd list --all --json | jq -r '.[] | select((.title | startswith("[impl]")) and .status != "closed") | .id'); do bd close "$id" --reason done >/dev/null 2>&1; done; done; }
+new_repo twoplans
+printf '%s' "$PLAN" >ACTION_PLAN.md
+python3 "$GATES/bootstrap_plan.py" >/dev/null 2>&1
+close_all
+sleep 1.1
+printf '%s' "$PLAN" | sed 's/Add parser/Add other parser/' >ACTION_PLAN_20260101_000000.md
+cp ACTION_PLAN_20260101_000000.md ACTION_PLAN.md
+python3 "$GATES/bootstrap_plan.py" >/dev/null 2>&1
+close_all
+out=$(bash "$GATES/verify.sh" 2>&1); rc=$?
+check "a second plan in the same beads history is 3/3 (not 6/6 against the plan's 3) and PASSES" bash -c '[ "$1" -eq 0 ] && grep -q "Deliverables closed: 3/3" <<<"$2"' _ "$rc" "$out"
+
 echo "verify.sh (audit mode)"
 export RALPH_AUDIT=1
 verify_repo() { # -> a bootstrapped repo where every [impl] is closed

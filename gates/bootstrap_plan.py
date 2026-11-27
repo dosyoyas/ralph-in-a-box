@@ -23,6 +23,7 @@ import os
 import re
 import subprocess
 import sys
+import time
 
 ARGS = [a for a in sys.argv[1:] if a != "--check"]
 CHECK = "--check" in sys.argv[1:]
@@ -131,12 +132,14 @@ def bd(*args):
 MAX_PRIORITY = 4  # bd accepts only 0-4; later deliverables/Features share 4 and `Blocked by` still fixes the real order
 
 
-def create(title, *, parent=None, kind="task", priority=0, description=None):
+def create(title, *, parent=None, kind="task", priority=0, description=None, label=None):
     args = ["create", title, "--type", kind, "--priority", str(min(priority, MAX_PRIORITY)), "--json"]
     if parent:
         args += ["--parent", parent]
     if description:
         args += ["--description", description]
+    if label:
+        args += ["--labels", label]
     out = json.loads(bd(*args))
     return (out[0] if isinstance(out, list) else out)["id"]
 
@@ -174,6 +177,7 @@ def main():
         return 0
 
     base_sha = subprocess.run(["git", "rev-parse", "HEAD"], capture_output=True, text=True).stdout.strip()
+    plan_label = f"plan:{base_sha[:8]}-{int(time.time())}"  # one per bootstrap
     try:
         if not os.path.isdir(".beads"):
             bd("init", "--stealth", "-p", os.path.basename(os.getcwd()))
@@ -187,7 +191,8 @@ def main():
             )
             for ti, d in enumerate(feat["deliverables"]):
                 ids[d["title"]] = create(
-                    f"[impl] {d['title']}", parent=epic, priority=ti, description=task_description(d, shared)
+                    f"[impl] {d['title']}", parent=epic, priority=ti, description=task_description(d, shared),
+                    label=plan_label,  # verify.sh counts only the newest plan's tasks, not the whole beads history
                 )
         for feat in features:
             for d in feat["deliverables"]:
