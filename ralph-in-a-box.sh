@@ -138,7 +138,7 @@ case "$RALPH_AGENT" in
 ollama)
     RALPH_OLLAMA_MODEL="${RALPH_OLLAMA_MODEL:-qwen2.5-coder:14b}"
     RALPH_AUTH_ARGS+=(
-        -e "ANTHROPIC_BASE_URL=http://host.docker.internal:11434"
+        -e "ANTHROPIC_BASE_URL=${RALPH_ANTHROPIC_BASE_URL:-http://host.docker.internal:11434}"
         -e "ANTHROPIC_API_KEY=ollama"
         -e "RALPH_OLLAMA_MODEL=$RALPH_OLLAMA_MODEL"
     )
